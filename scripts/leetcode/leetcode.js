@@ -29,6 +29,7 @@ const EXPLORE_SECTION_PROBLEM = 1;
 
 const WAIT_FOR_GITHUB_API_TO_NOT_THROW_409_MS = 500;
 const MAX_UPLOAD_ATTEMPTS = 4;
+const ACCEPTED_STATUS_CODE = 10;
 
 const api = getBrowser();
 
@@ -155,7 +156,8 @@ const incrementStats = (difficulty, problem) => {
 const setPersistentStats = async localStats => {
   let pStats = { leetcode: localStats };
   const pStatsEncoded = encode(JSON.stringify(pStats));
-  const sha = localStats?.shas?.[readmeFilename]?.[''] || '';
+  // upload() caches this file's sha under shas['stats.json'][''] (problem = statsFilename).
+  const sha = localStats?.shas?.[statsFilename]?.[''] || '';
 
   const { leethub_token: token, leethub_hook: hook } = await api.storage.local.get([
     'leethub_token',
@@ -165,8 +167,8 @@ const setPersistentStats = async localStats => {
   try {
     return await upload(token, hook, pStatsEncoded, statsFilename, '', sha, updateStatsMsg);
   } catch (e) {
-    if (e.message === '409') {
-      // Stats were updated on GitHub since last submission
+    if (e.message === '409' || e.message === '422') {
+      // Stats changed on GitHub since the last submission, or no sha was cached
       const { content, sha } = await getGitHubFile(token, hook, statsFilename).then(res =>
         res.json()
       );
@@ -322,6 +324,8 @@ async function getGitHubFile(token, hook, directory, filename) {
 
   let options = {
     method: 'GET',
+    // GitHub sends max-age=60; a cached response would hand a retry the same stale sha.
+    cache: 'no-store',
     headers: {
       Authorization: `token ${token}`,
       Accept: 'application/vnd.github.v3+json',
@@ -397,10 +401,12 @@ async function updateReadmeTopicTagsWithProblem(topicTags, problemName) {
     stats.shas[readmeFilename] = { '': sha };
     await api.storage.local.set({ stats });
   } catch (err) {
-    if (err.message === '404') {
-      newSha = await createRepoReadme();
+    if (err.message !== '404') {
+      throw err;
     }
-    throw err;
+    // No root README yet: create the default one, then add this problem's topics to it.
+    newSha = await createRepoReadme();
+    readme = encode(defaultRepoReadme);
   }
   readme = decode(readme);
   for (let topic of topicTags) {
@@ -436,6 +442,15 @@ function loader(leetCode) {
 
       // For v2, query LeetCode API for submission results
       await leetCode.init();
+
+      // Only Accepted (statusCode 10) submissions are synced. A result panel left from an
+      // earlier run, or a Wrong Answer, must never overwrite the accepted solution.
+      const statusCode = leetCode.submissionData?.statusCode;
+      if (leetCode.submissionData && statusCode !== ACCEPTED_STATUS_CODE) {
+        document.getElementById(leetCode.progressSpinnerElementId)?.remove();
+        console.log('[LeetHubv2]', `Not accepted (status ${statusCode}); nothing uploaded`);
+        return;
+      }
 
       const probStats = leetCode.parseStats();
       if (!probStats) {
@@ -493,7 +508,10 @@ function loader(leetCode) {
 
       if (!alreadyCompleted) {
         // Increments local and persistent stats
-        incrementStats(leetCode.difficulty, problemName).then(setPersistentStats);
+        // Awaited and caught: a failed stats.json write used to vanish in an unhandled promise.
+        await incrementStats(leetCode.difficulty, problemName)
+          .then(setPersistentStats)
+          .catch(err => console.error('[LeetHubv2] stats.json update failed:', err));
       }
     } catch (err) {
       leetCode.markUploadFailed();

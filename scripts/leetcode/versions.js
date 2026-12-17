@@ -5,6 +5,7 @@ import {
   addLeadingZeros,
   formatStats,
   getDifficulty,
+  LeetHubError,
 } from './util.js';
 
 /*
@@ -324,7 +325,7 @@ LeetCodeV2.prototype.init = async function () {
   // Query for getting the solution runtime and memory stats, the code, the coding language, the question id, question title and question difficulty
   const submissionDetailsQuery = {
     query:
-      '\n    query submissionDetails($submissionId: Int!) {\n  submissionDetails(submissionId: $submissionId) {\n    runtime\n    runtimeDisplay\n    runtimePercentile\n    runtimeDistribution\n    memory\n    memoryDisplay\n    memoryPercentile\n    memoryDistribution\n    code\n    timestamp\n    statusCode\n    lang {\n      name\n      verboseName\n    }\n    question {\n      questionId\n    title\n    titleSlug\n    content\n    difficulty\n  topicTags {\n    name\n    slug\n    }\n   }\n    notes\n    topicTags {\n      tagId\n      slug\n      name\n    }\n    runtimeError\n  }\n}\n    ',
+      '\n    query submissionDetails($submissionId: Int!) {\n  submissionDetails(submissionId: $submissionId) {\n    runtime\n    runtimeDisplay\n    runtimePercentile\n    runtimeDistribution\n    memory\n    memoryDisplay\n    memoryPercentile\n    memoryDistribution\n    code\n    timestamp\n    statusCode\n    lang {\n      name\n      verboseName\n    }\n    question {\n      questionId\n    questionFrontendId\n    title\n    titleSlug\n    content\n    difficulty\n  topicTags {\n    name\n    slug\n    }\n   }\n    notes\n    topicTags {\n      tagId\n      slug\n      name\n    }\n    runtimeError\n  }\n}\n    ',
     variables: { submissionId: submissionId },
     operationName: 'submissionDetails',
   };
@@ -338,12 +339,22 @@ LeetCodeV2.prototype.init = async function () {
   };
   const submissionData = await fetch('https://leetcode.com/graphql/', submissionDetailsOptions)
     .then(res => res.json())
-    .then(res => res.data.submissionDetails)
+    .then(res => res?.data?.submissionDetails);
+  if (!submissionData?.question?.titleSlug) {
+    throw new LeetHubError('SubmissionDetailsNotFound');
+  }
+  if (submissionData.question.questionFrontendId) {
+    this.submissionData = submissionData;
+    return;
+  }
     
   // Query for getting question details mainly frontendId
   // TODO: maybe handle a case where submissionData.question does not exist (e.g. LeetCode changes structure of response object)
+  // Fallback: ask only for the number. The old query asked for ~60 fields, so any field
+  // LeetCode dropped broke every sync.
   const questionDetailsQuery = {
-    query: "\n    query questionDetail($titleSlug: String!) {\n  languageList {\n    id\n    name\n  }\n  submittableLanguageList {\n    id\n    name\n    verboseName\n  }\n  statusList {\n    id\n    name\n  }\n  questionDiscussionTopic(questionSlug: $titleSlug) {\n    id\n    commentCount\n    topLevelCommentCount\n  }\n  ugcArticleOfficialSolutionArticle(questionSlug: $titleSlug) {\n    uuid\n    chargeType\n    canSee\n    hasVideoArticle\n  }\n  question(titleSlug: $titleSlug) {\n    title\n    titleSlug\n    questionId\n    questionFrontendId\n    questionTitle\n    translatedTitle\n    content\n    translatedContent\n    categoryTitle\n    difficulty\n    stats\n    companyTagStatsV2\n    topicTags {\n      name\n      slug\n      translatedName\n    }\n    similarQuestionList {\n      difficulty\n      titleSlug\n      title\n      translatedTitle\n      isPaidOnly\n    }\n    mysqlSchemas\n    dataSchemas\n    frontendPreviews\n    likes\n    dislikes\n    isPaidOnly\n    status\n    canSeeQuestion\n    enableTestMode\n    metaData\n    enableRunCode\n    enableSubmit\n    enableDebugger\n    envInfo\n    isLiked\n    nextChallenges {\n      difficulty\n      title\n      titleSlug\n      questionFrontendId\n    }\n    libraryUrl\n    adminUrl\n    hints\n    codeSnippets {\n      code\n      lang\n      langSlug\n    }\n    exampleTestcaseList\n    hasFrontendPreview\n    featuredContests {\n      titleSlug\n      title\n    }\n  }\n}\n    ",
+    query:
+      'query questionDetail($titleSlug: String!) { question(titleSlug: $titleSlug) { questionFrontendId } }',
     variables: { titleSlug: submissionData.question.titleSlug },
     operationName: 'questionDetail',
   };
@@ -357,7 +368,11 @@ LeetCodeV2.prototype.init = async function () {
   };
   const frontendId = await fetch('https://leetcode.com/graphql/', questionDetailsOptions)
     .then(res => res.json())
-    .then(res => res.data.question.questionFrontendId)
+    .then(res => res?.data?.question?.questionFrontendId);
+  if (!frontendId) {
+    // Without the number the folder would be named "undefined-<slug>".
+    throw new LeetHubError('QuestionFrontendIdNotFound');
+  }
     
   submissionData.question.questionFrontendId = frontendId;
 
@@ -386,7 +401,11 @@ LeetCodeV2.prototype.getCode = function () {
 /** @returns {languages} */
 LeetCodeV2.prototype.getLanguageExtension = function () {
   if (this.submissionData != null) {
-    return languages[this.submissionData.lang.verboseName];
+    const name = this.submissionData.lang.verboseName;
+    if (languages[name] === undefined) {
+      throw new LeetHubError(`UnknownLanguage::${name}`);
+    }
+    return languages[name];
   }
 
   const tag = document.querySelector('button[id^="headlessui-listbox-button"]');
