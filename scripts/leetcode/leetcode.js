@@ -28,6 +28,7 @@ const NORMAL_PROBLEM = 0;
 const EXPLORE_SECTION_PROBLEM = 1;
 
 const WAIT_FOR_GITHUB_API_TO_NOT_THROW_409_MS = 500;
+const MAX_UPLOAD_ATTEMPTS = 4;
 
 const api = getBrowser();
 
@@ -274,35 +275,34 @@ async function uploadGitWith409Retry(code, problemName, filename, commitMsg, opt
     ? storageData.stats.shas[problemName][filename]
     : '';
 
-  try {
-    return await upload(
-      token,
-      hook,
-      code,
-      problemName,
-      filename,
-      sha,
-      commitMsg,
-      optionals?.difficulty
-    );
-  } catch (err) {
-    // 409: the cached sha is stale. 422: the file exists but no sha is cached (a fresh
-    // install, cleared storage, or a file added outside the extension). Both are fixed by
-    // reading the file's current sha and retrying once.
-    if (err.message === '409' || err.message === '422') {
-      const data = await getGitHubFile(token, hook, problemName, filename).then(res => res.json());
-      return upload(
+  // 409: stale sha or a write that raced another commit. 422: the file exists but no sha
+  // is cached (fresh install, cleared storage, file added outside the extension). Both are
+  // fixed by reading the file's current sha and trying again, a few times with a pause.
+  let currentSha = sha;
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await upload(
         token,
         hook,
         code,
         problemName,
         filename,
-        data.sha,
+        currentSha,
         commitMsg,
         optionals?.difficulty
       );
+    } catch (err) {
+      const retryable = err.message === '409' || err.message === '422';
+      if (!retryable || attempt >= MAX_UPLOAD_ATTEMPTS) {
+        throw err;
+      }
+      console.warn('[LeetHubv2]', `GitHub ${err.message} on ${filename}, retry ${attempt}`);
+      await new Promise(resolve => setTimeout(resolve, WAIT_FOR_GITHUB_API_TO_NOT_THROW_409_MS * attempt));
+      currentSha = await getGitHubFile(token, hook, problemName, filename)
+        .then(res => res.json())
+        .then(data => data.sha)
+        .catch(() => '');
     }
-    throw err;
   }
 }
 
@@ -473,15 +473,16 @@ function loader(leetCode) {
       const notes = leetCode.getNotesIfAny();
       let uploadNotes;
       if (notes != undefined && notes.length > 0) {
-        uploadNotes = uploadGitWith409Retry(encode(notes), problemName, 'NOTES.md', createNotesMsg);
+        uploadNotes = await uploadGitWith409Retry(encode(notes), problemName, 'NOTES.md', createNotesMsg);
       }
 
       /* Upload code to Git */
       const code = leetCode.findCode(probStats);
-      const uploadCode = uploadGitWith409Retry(encode(code), problemName, filename, probStats);
+      const uploadCode = await uploadGitWith409Retry(encode(code), problemName, filename, probStats);
 
-      /* Group problem into its relevant topics */
-      const updateRepoReadMe = updateReadmeTopicTagsWithProblem(
+      /* Group problem into its relevant topics. Uploads run one at a time: parallel
+         Contents API writes to one branch make GitHub answer 409. */
+      const updateRepoReadMe = await updateReadmeTopicTagsWithProblem(
         leetCode.submissionData?.question?.topicTags,
         problemName
       );
