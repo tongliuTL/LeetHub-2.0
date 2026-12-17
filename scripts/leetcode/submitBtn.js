@@ -110,6 +110,12 @@ function setupManualSubmitBtn(submitBtnHandler) {
 
 /** Waits for the background to see the URL change to `/submissions/<id>`; returns the id. */
 async function listenForSubmissionId() {
+  // In a tab that outlived an extension reload, every chrome.* call throws "Extension context
+  // invalidated". The page-wide click listener lands here on every click, so stay quiet; the
+  // submit handlers show the refresh notice.
+  if (!api.runtime?.id) {
+    return undefined;
+  }
   const { submissionId } = await api.runtime.sendMessage({
     type: 'LEETCODE_SUBMISSION',
   });
