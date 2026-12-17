@@ -14,6 +14,7 @@ const languages = Object.freeze({
   MySQL: '.sql',
   'MS SQL Server': '.sql',
   Oracle: '.sql',
+  PostgreSQL: '.sql',
   Pandas: '.py',
   PHP: '.php',
   Python: '.py',

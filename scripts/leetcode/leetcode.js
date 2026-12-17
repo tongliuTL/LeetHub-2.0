@@ -582,7 +582,18 @@ const submitBtnObserver = new MutationObserver(function (_mutations, observer) {
     // Mark the button ourselves; LeetCode may set its own onclick, which we must not overwrite
     if (!v2SubmitBtn.dataset.leethubHooked) {
       v2SubmitBtn.dataset.leethubHooked = 'true';
-      textarea.addEventListener('keydown', e => v2SubmissionHandler(e, leetCode));
+      // Listen for Cmd/Ctrl + Enter on the whole document (capture phase). The editor's
+      // textarea index changes between LeetCode layouts, so a listener on one guessed
+      // textarea missed shortcut submits (upstream issue #267).
+      document.addEventListener(
+        'keydown',
+        e => {
+          if (wasSubmittedByKeyboard(e) && e.target.closest?.('.monaco-editor')) {
+            v2SubmissionHandler(e, leetCode);
+          }
+        },
+        true
+      );
       v2SubmitBtn.addEventListener('click', e => v2SubmissionHandler(e, leetCode));
     }
   }

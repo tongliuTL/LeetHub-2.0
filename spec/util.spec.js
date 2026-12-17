@@ -1,4 +1,4 @@
-import { mergeStats } from '../scripts/leetcode/util.js';
+import { languages, mergeStats } from '../scripts/leetcode/util.js';
 
 describe('mergeStats', () => {
   it('should correctly merge stats', () => {
@@ -228,5 +228,13 @@ describe('mergeStats', () => {
       hard: 0,
       solved: 3,
     });
+  });
+});
+
+describe('languages', () => {
+  it('maps every SQL dialect LeetCode offers to .sql', () => {
+    for (const name of ['MySQL', 'MS SQL Server', 'Oracle', 'PostgreSQL']) {
+      expect(languages[name]).toBe('.sql');
+    }
   });
 });
