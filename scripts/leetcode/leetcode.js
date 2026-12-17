@@ -440,12 +440,38 @@ function wasSubmittedByKeyboard(event) {
 }
 
 /**
+ * After the extension is reloaded or updated, scripts already running in open tabs lose
+ * their link to it: every chrome.* call throws, so syncs fail with nothing in the console.
+ * Show a notice instead. Returns false when the tab needs a refresh.
+ */
+function checkExtensionAlive() {
+  if (api.runtime?.id) {
+    return true;
+  }
+  if (!document.getElementById('leethub_reload_notice')) {
+    const notice = document.createElement('div');
+    notice.id = 'leethub_reload_notice';
+    notice.textContent = 'LeetHub was reloaded. Refresh this page, then use "Sync w/ LeetHub" on the submission.';
+    notice.style =
+      'position:fixed;top:12px;left:50%;transform:translateX(-50%);z-index:99999;padding:10px 16px;border-radius:8px;background:#b91c1c;color:#fff;font:14px/1.4 sans-serif;box-shadow:0 4px 12px rgba(0,0,0,.3);cursor:pointer;';
+    notice.title = 'Click to dismiss';
+    notice.addEventListener('click', () => notice.remove());
+    document.body.appendChild(notice);
+  }
+  console.error('[LeetHubv2] extension was reloaded; refresh this page to sync');
+  return false;
+}
+
+/**
  * @param {Event} event
  * @param {LeetCodeV2} leetCode
  * @returns {void}
  */
 async function v2SubmissionHandler(event, leetCode) {
   if (event.type !== 'click' && !wasSubmittedByKeyboard(event)) {
+    return;
+  }
+  if (!checkExtensionAlive()) {
     return;
   }
 
@@ -522,6 +548,9 @@ api.storage.local.get('isSync', data => {
 setupManualSubmitBtn(
   debounce(
     () => {
+      if (!checkExtensionAlive()) {
+        return;
+      }
       const leetCode = new LeetCodeV2();
       // Manual submission event can only fire when we have submissionId. Simply retrieve it.
       const submissionId = window.location.href.match(/leetcode\.com\/.*\/submissions\/(\d+)/)[1];
