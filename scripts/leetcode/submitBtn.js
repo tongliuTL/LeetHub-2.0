@@ -108,15 +108,13 @@ function setupManualSubmitBtn(submitBtnHandler) {
   })
 }
 
-// Get SubmissionID by listening for URL changes to `/submissions/(d+)` format
+/** Waits for the background to see the URL change to `/submissions/<id>`; returns the id. */
 async function listenForSubmissionId() {
   const { submissionId } = await api.runtime.sendMessage({
     type: 'LEETCODE_SUBMISSION',
   });
-  if (submissionId == null) {
-    return;
-  }
-  return submissionId;
+  return submissionId ?? undefined;
 }
 
 export default setupManualSubmitBtn;
+export { listenForSubmissionId };

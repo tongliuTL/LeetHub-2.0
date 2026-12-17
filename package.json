@@ -6,11 +6,8 @@
   "type": "module",
   "scripts": {
     "dev": "webpack --mode=production --watch",
-    "setup": "npm i",
     "format": "prettier --write **/*.{js,jsx,ts,tsx,css,html}",
     "format-test": "prettier --check **/*.{js,jsx,ts,tsx,css,html}",
-    "lint": "eslint **/*.{js,ts} --fix",
-    "lint-test": "eslint **/*.{js,ts} --color",
     "build": "webpack --mode=production",
     "test": "jasmine"
   },

@@ -1,4 +1,4 @@
-import { getBrowser } from './leetcode/util.js';
+import { decode, getBrowser } from './leetcode/util.js';
 
 const api = getBrowser();
 
@@ -44,7 +44,7 @@ const syncStats = async () => {
     return {};
   }
   let data = await resp.json();
-  let pStatsJson = decodeURIComponent(escape(atob(data.content)));
+  let pStatsJson = decode(data.content);
   let pStats = await JSON.parse(pStatsJson);
 
   api.storage.local.set({ stats: pStats.leetcode, sync_stats: false }, () =>

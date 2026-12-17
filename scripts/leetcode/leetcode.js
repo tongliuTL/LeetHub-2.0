@@ -1,9 +1,11 @@
-import { LeetCodeV1, LeetCodeV2 } from './versions.js';
-import setupManualSubmitBtn from './submitBtn.js';
+import { LeetCodeV2 } from './versions.js';
+import setupManualSubmitBtn, { listenForSubmissionId } from './submitBtn.js';
 import {
   debounce,
+  decode,
   delay,
   DIFFICULTY,
+  encode,
   getBrowser,
   getDifficulty,
   isEmptyObject,
@@ -16,16 +18,10 @@ import { appendProblemToReadme, sortTopicsInReadme } from './readmeTopics.js';
 const readmeMsg = 'Create README - LeetHub';
 const updateReadmeMsg = 'Update README - Topic Tags';
 const updateStatsMsg = 'Updated stats';
-const discussionMsg = 'Prepend discussion post - LeetHub';
-const createNotesMsg = 'Attach NOTES - LeetHub';
 const defaultRepoReadme =
   'A collection of LeetCode questions to ace the coding interview! - Created using [LeetHub v2](https://github.com/arunbhardwaj/LeetHub-2.0)';
 const readmeFilename = 'README.md';
 const statsFilename = 'stats.json';
-
-// problem types
-const NORMAL_PROBLEM = 0;
-const EXPLORE_SECTION_PROBLEM = 1;
 
 const WAIT_FOR_GITHUB_API_TO_NOT_THROW_409_MS = 500;
 const MAX_UPLOAD_ATTEMPTS = 4;
@@ -47,16 +43,6 @@ const getPath = (problem, filename) => {
   return filename ? `${problem}/${filename}` : problem;
 };
 
-// https://web.archive.org/web/20190623091645/https://monsur.hossa.in/2012/07/20/utf-8-in-javascript.html
-// In order to preserve mutation of the data, we have to encode it, which is usually done in base64.
-// But btoa only accepts ASCII 7 bit chars (0-127) while Javascript uses 16-bit minimum chars (0-65535).
-// EncodeURIComponent converts the Unicode Points UTF-8 bits to hex UTF-8.
-// Unescape converts percent-encoded hex values into regular ASCII (optional; it shrinks string size).
-// btoa converts ASCII to base64.
-/** Decodes a base64 encoded string into UTF-8 format using URI encoding.*/
-const decode = data => decodeURIComponent(escape(atob(data)));
-/** Encodes a given string into base64 format.*/
-const encode = data => btoa(unescape(encodeURIComponent(data)));
 
 /**
  * Uploads content to a specified GitHub repository and updates local stats with the sha of the updated file.
@@ -202,35 +188,6 @@ const isCompleted = problemName => {
   });
 };
 
-/* Discussion posts prepended at top of README */
-/* Future implementations may require appending to bottom of file */
-const updateReadmeWithDiscussionPost = async (
-  addition,
-  directory,
-  filename,
-  commitMsg,
-  shouldPreprendDiscussionPosts
-) => {
-  let responseSHA;
-  const { leethub_token, leethub_hook } = await api.storage.local.get([
-    'leethub_token',
-    'leethub_hook',
-  ]);
-
-  return getGitHubFile(leethub_token, leethub_hook, directory, filename)
-    .then(resp => resp.json())
-    .then(data => {
-      responseSHA = data.sha;
-      return decode(data.content);
-    })
-    .then(existingContent =>
-      shouldPreprendDiscussionPosts ? encode(addition + existingContent) : encode(existingContent)
-    )
-    .then(newContent =>
-      upload(leethub_token, leethub_hook, newContent, directory, filename, responseSHA, commitMsg)
-    );
-};
-
 /**
  * Wrapper func to upload code to a specific GitHub repository and handle 409 errors (conflict)
  * @async
@@ -239,15 +196,12 @@ const updateReadmeWithDiscussionPost = async (
  * @param {string} problemName - The name of the problem or file where the code is related to.
  * @param {string} filename - The target filename in the repository where the code will be stored.
  * @param {string} commitMsg - The commit message that describes the changes being made.
- * @param {Object} [optionals] - Optional parameters for updating stats
- * @param {string} optionals.sha - The SHA value of the existing content to be updated (optional).
- * @param {DIFFICULTY} optionals.difficulty - The difficulty level of the problem (optional).
  *
  * @returns {Promise<string>} A promise that resolves with the new SHA of the content after successful upload.
  *
  * @throws {LeetHubError} If there's no token defined, the mode type is not `commit`, or if no repository hook is defined.
  */
-async function uploadGitWith409Retry(code, problemName, filename, commitMsg, optionals) {
+async function uploadGitWith409Retry(code, problemName, filename, commitMsg) {
   let token;
   let hook;
 
@@ -272,12 +226,8 @@ async function uploadGitWith409Retry(code, problemName, filename, commitMsg, opt
     throw new LeetHubError('NoRepoDefined');
   }
 
-  /* Get SHA, if it exists */
-  const sha = optionals?.sha
-    ? optionals.sha
-    : storageData.stats?.shas?.[problemName]?.[filename] !== undefined
-    ? storageData.stats.shas[problemName][filename]
-    : '';
+  /* Cached sha, if any; a stale or missing one is fixed by the retry below */
+  const sha = storageData.stats?.shas?.[problemName]?.[filename] ?? '';
 
   // 409: stale sha or a write that raced another commit. 422: the file exists but no sha
   // is cached (fresh install, cleared storage, file added outside the extension). Both are
@@ -292,15 +242,14 @@ async function uploadGitWith409Retry(code, problemName, filename, commitMsg, opt
         problemName,
         filename,
         currentSha,
-        commitMsg,
-        optionals?.difficulty
+        commitMsg
       );
     } catch (err) {
       if (!isShaConflict(err) || attempt >= MAX_UPLOAD_ATTEMPTS) {
         throw err;
       }
       console.warn('[LeetHubv2]', `GitHub ${err.message} on ${filename}, retry ${attempt}`);
-      await new Promise(resolve => setTimeout(resolve, WAIT_FOR_GITHUB_API_TO_NOT_THROW_409_MS * attempt));
+      await delay(() => {}, WAIT_FOR_GITHUB_API_TO_NOT_THROW_409_MS * attempt);
       currentSha = await getGitHubFile(token, hook, problemName, filename)
         .then(res => res.json())
         .then(data => data.sha)
@@ -340,37 +289,6 @@ async function getGitHubFile(token, hook, directory, filename) {
 
   return res;
 }
-
-/* Discussion Link - When a user makes a new post, the link is prepended to the README for that problem.*/
-document.addEventListener('click', event => {
-  const element = event.target;
-  const oldPath = window.location.pathname;
-
-  /* Act on Post button click */
-  /* Complex since "New" button shares many of the same properties as "Post button */
-  if (
-    element &&
-    (element.classList.contains('icon__3Su4') ||
-      element.parentElement?.classList.contains('icon__3Su4') ||
-      element.parentElement?.classList.contains('btn-content-container__214G') ||
-      element.parentElement?.classList.contains('header-right__2UzF'))
-  ) {
-    setTimeout(function () {
-      /* Only post if post button was clicked and url changed */
-      if (
-        oldPath !== window.location.pathname &&
-        oldPath === window.location.pathname.substring(0, oldPath.length) &&
-        !Number.isNaN(window.location.pathname.charAt(oldPath.length))
-      ) {
-        const date = new Date();
-        const currentDate = `${date.getDate()}/${date.getMonth()}/${date.getFullYear()} at ${date.getHours()}:${date.getMinutes()}`;
-        const addition = `[Discussion Post (created on ${currentDate})](${window.location})  \n`;
-        const problemName = window.location.pathname.split('/')[2]; // must be true.
-        updateReadmeWithDiscussionPost(addition, problemName, readmeFilename, discussionMsg, true);
-      }
-    }, 1000);
-  }
-});
 
 async function updateReadmeTopicTagsWithProblem(topicTags, problemName) {
   if (topicTags == null) {
@@ -414,7 +332,7 @@ async function updateReadmeTopicTagsWithProblem(topicTags, problemName) {
   );
 }
 
-/** @param {LeetCodeV1 | LeetCodeV2} leetCode */
+/** @param {LeetCodeV2} leetCode */
 function loader(leetCode) {
   let iterations = 0;
   const intervalId = setInterval(async () => {
@@ -475,12 +393,6 @@ function loader(leetCode) {
         }
       });
 
-      /* Upload Notes if any*/
-      const notes = leetCode.getNotesIfAny();
-      if (notes != undefined && notes.length > 0) {
-        await uploadGitWith409Retry(encode(notes), problemName, 'NOTES.md', createNotesMsg);
-      }
-
       /* Upload code to Git */
       const code = leetCode.findCode(probStats);
       await uploadGitWith409Retry(encode(code), problemName, filename, probStats);
@@ -528,21 +440,6 @@ function wasSubmittedByKeyboard(event) {
 }
 
 /**
- * Get SubmissionID by listening for URL changes to `/submissions/(d+)` format
- * @returns {string} submissionId
- */
-async function listenForSubmissionId() {
-  const { submissionId } = await api.runtime.sendMessage({
-    type: 'LEETCODE_SUBMISSION',
-  });
-  if (submissionId == null) {
-    console.log('[LeetHubv2]', new LeetHubError('SubmissionIdNotFound'));
-    return;
-  }
-  return submissionId;
-}
-
-/**
  * @param {Event} event
  * @param {LeetCodeV2} leetCode
  * @returns {void}
@@ -552,10 +449,11 @@ async function v2SubmissionHandler(event, leetCode) {
     return;
   }
 
-  const authenticated =
-    !isEmptyObject(await api.storage.local.get(['leethub_token'])) &&
-    !isEmptyObject(await api.storage.local.get(['leethub_hook']));
-  if (!authenticated) {
+  const { leethub_token, leethub_hook } = await api.storage.local.get([
+    'leethub_token',
+    'leethub_hook',
+  ]);
+  if (!leethub_token || !leethub_hook) {
     throw new LeetHubError('UserNotAuthenticated');
   }
 
@@ -568,34 +466,16 @@ async function v2SubmissionHandler(event, leetCode) {
 
 // Use MutationObserver to determine when the submit button elements are loaded
 const submitBtnObserver = new MutationObserver(function (_mutations, observer) {
-  const v1SubmitBtn = document.querySelector('[data-cy="submit-code-btn"]');
   const v2SubmitBtn = document.querySelector('[data-e2e-locator="console-submit-button"]');
-  const textareaList = document.getElementsByTagName('textarea');
-  const textarea =
-    textareaList.length === 4
-      ? textareaList[2]
-      : textareaList.length === 2
-      ? textareaList[0]
-      : textareaList[1];
 
-  if (v1SubmitBtn) {
-    observer.disconnect();
-
-    const leetCode = new LeetCodeV1();
-    v1SubmitBtn.addEventListener('click', () => loader(leetCode));
-    return;
-  }
-
-  if (v2SubmitBtn && textarea) {
+  if (v2SubmitBtn) {
     observer.disconnect();
 
     const leetCode = new LeetCodeV2();
     // Mark the button ourselves; LeetCode may set its own onclick, which we must not overwrite
     if (!v2SubmitBtn.dataset.leethubHooked) {
       v2SubmitBtn.dataset.leethubHooked = 'true';
-      // Listen for Cmd/Ctrl + Enter on the whole document (capture phase). The editor's
-      // textarea index changes between LeetCode layouts, so a listener on one guessed
-      // textarea missed shortcut submits (upstream issue #267).
+      // Cmd/Ctrl + Enter anywhere in the editor (capture phase, upstream issue #267).
       document.addEventListener(
         'keydown',
         e => {
@@ -653,10 +533,3 @@ setupManualSubmitBtn(
     true
   )
 );
-
-class LeetHubNetworkError extends LeetHubError {
-  constructor(response) {
-    super(response.statusText);
-    this.status = response.status;
-  }
-}

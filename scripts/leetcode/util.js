@@ -54,12 +54,6 @@ function isEmptyObject(obj) {
   return true;
 }
 
-function assert(truthy, msg) {
-  if (!truthy) {
-    throw new LeetHubError(msg);
-  }
-}
-
 /**
  * Returns a function that can be immediately invoked but will start
  * a timeout of 'wait' milliseconds before it can be called again.
@@ -130,24 +124,6 @@ function checkElem(elem) {
   return elem && elem.length > 0;
 }
 
-/** @param {string} string @returns {string} problem slug, e.g. 0001-two-sum */
-function convertToSlug(string) {
-  const a = 'àáâäæãåāăąçćčđďèéêëēėęěğǵḧîïíīįìłḿñńǹňôöòóœøōõőṕŕřßśšşșťțûüùúūǘůűųẃẍÿýžźż·/_,:;';
-  const b = 'aaaaaaaaaacccddeeeeeeeegghiiiiiilmnnnnoooooooooprrsssssttuuuuuuuuuwxyyzzz------';
-  const p = new RegExp(a.split('').join('|'), 'g');
-
-  return string
-    .toString()
-    .toLowerCase()
-    .replace(/\s+/g, '-') // Replace spaces with -
-    .replace(p, c => b.charAt(a.indexOf(c))) // Replace special characters
-    .replace(/&/g, '-and-') // Replace & with 'and'
-    .replace(/[^\w\-]+/g, '') // Remove all non-word characters
-    .replace(/\-\-+/g, '-') // Replace multiple - with single -
-    .replace(/^-+/, '') // Trim - from start of text
-    .replace(/-+$/, ''); // Trim - from end of text
-}
-
 function addLeadingZeros(title) {
   const maxTitlePrefixLength = 4;
   var len = title.split('-')[0].length;
@@ -210,11 +186,22 @@ function mergeStats(obj1, obj2) {
   return merged;
 }
 
+// https://web.archive.org/web/20190623091645/https://monsur.hossa.in/2012/07/20/utf-8-in-javascript.html
+// In order to preserve mutation of the data, we have to encode it, which is usually done in base64.
+// But btoa only accepts ASCII 7 bit chars (0-127) while Javascript uses 16-bit minimum chars (0-65535).
+// EncodeURIComponent converts the Unicode Points UTF-8 bits to hex UTF-8.
+// Unescape converts percent-encoded hex values into regular ASCII (optional; it shrinks string size).
+// btoa converts ASCII to base64.
+/** Decodes a base64 encoded string into UTF-8 format using URI encoding.*/
+const decode = data => decodeURIComponent(escape(atob(data)));
+/** Encodes a given string into base64 format.*/
+const encode = data => btoa(unescape(encodeURIComponent(data)));
+
 export {
   addLeadingZeros,
-  assert,
+  decode,
+  encode,
   checkElem,
-  convertToSlug,
   debounce,
   delay,
   DIFFICULTY,
