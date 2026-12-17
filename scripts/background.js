@@ -31,7 +31,7 @@ function handleMessage(request, sender, sendResponse) {
   } 
   else if (request && request.closeWebPage === true && request.isSuccess === false)
   {
-    // Service workers have no alert(); it threw and the tab was never closed.
+    // Service workers have no alert().
     console.error('[LeetHubv2] GitHub authorization failed');
     api.tabs.query({ active: true, lastFocusedWindow: true }, function (tabs) {
       var tab = tabs[0];

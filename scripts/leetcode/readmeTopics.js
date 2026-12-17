@@ -127,11 +127,10 @@ function sortTopicsInReadme(markdownFile) {
     lines = lines.slice(2);
 
     lines.sort((a, b) => {
-      // Rows without a number sort last instead of throwing on every later update.
-      const numA = Number(a.match(/\/(\d+)-/)?.[1] ?? Infinity);
-      const numB = Number(b.match(/\/(\d+)-/)?.[1] ?? Infinity);
-      if (numA === numB) return 0;
-      return numA < numB ? -1 : 1;
+      // Rows without a number sort last instead of throwing.
+      const numA = Number(a.match(/\/(\d+)-/)?.[1] ?? Number.MAX_SAFE_INTEGER);
+      const numB = Number(b.match(/\/(\d+)-/)?.[1] ?? Number.MAX_SAFE_INTEGER);
+      return numA - numB;
     });
 
     // Reconstruct the topic

@@ -293,6 +293,13 @@ LeetCodeV1.prototype.insertToAnchorElement = function (elem) {
   }
 };
 /* Creates a ✔️ tick mark before "Run Code" button signaling LeetHub has done its job */
+/* V1 polls the page for "Accepted" in getSuccessStateAndUpdate, so nothing is left to check. */
+LeetCodeV1.prototype.isAccepted = function () {
+  return true;
+};
+LeetCodeV1.prototype.clearSpinner = function () {
+  document.getElementById(this.progressSpinnerElementId)?.remove();
+};
 LeetCodeV1.prototype.markUploaded = function () {
   let elem = document.getElementById(this.progressSpinnerElementId);
   if (elem) {
@@ -343,38 +350,11 @@ LeetCodeV2.prototype.init = async function () {
   if (!submissionData?.question?.titleSlug) {
     throw new LeetHubError('SubmissionDetailsNotFound');
   }
-  if (submissionData.question.questionFrontendId) {
-    this.submissionData = submissionData;
-    return;
-  }
     
-  // Query for getting question details mainly frontendId
-  // TODO: maybe handle a case where submissionData.question does not exist (e.g. LeetCode changes structure of response object)
-  // Fallback: ask only for the number. The old query asked for ~60 fields, so any field
-  // LeetCode dropped broke every sync.
-  const questionDetailsQuery = {
-    query:
-      'query questionDetail($titleSlug: String!) { question(titleSlug: $titleSlug) { questionFrontendId } }',
-    variables: { titleSlug: submissionData.question.titleSlug },
-    operationName: 'questionDetail',
-  };
-  const questionDetailsOptions = {
-    method: 'POST',
-    headers: {
-      cookie: document.cookie, // required to authorize the API request
-      'content-type': 'application/json',
-    },
-    body: JSON.stringify(questionDetailsQuery),
-  };
-  const frontendId = await fetch('https://leetcode.com/graphql/', questionDetailsOptions)
-    .then(res => res.json())
-    .then(res => res?.data?.question?.questionFrontendId);
-  if (!frontendId) {
+  if (!submissionData.question.questionFrontendId) {
     // Without the number the folder would be named "undefined-<slug>".
     throw new LeetHubError('QuestionFrontendIdNotFound');
   }
-    
-  submissionData.question.questionFrontendId = frontendId;
 
   this.submissionData = submissionData;
 };
@@ -401,11 +381,7 @@ LeetCodeV2.prototype.getCode = function () {
 /** @returns {languages} */
 LeetCodeV2.prototype.getLanguageExtension = function () {
   if (this.submissionData != null) {
-    const name = this.submissionData.lang.verboseName;
-    if (languages[name] === undefined) {
-      throw new LeetHubError(`UnknownLanguage::${name}`);
-    }
-    return languages[name];
+    return languages[this.submissionData.lang.verboseName];
   }
 
   const tag = document.querySelector('button[id^="headlessui-listbox-button"]');
@@ -557,6 +533,13 @@ LeetCodeV2.prototype.insertToAnchorElement = function (elem) {
     elem.className = 'runcode-wrapper__8rXm';
     target.appendChild(elem);
   }
+};
+/** Only Accepted submissions (statusCode 10) are synced. */
+LeetCodeV2.prototype.isAccepted = function () {
+  return this.submissionData?.statusCode === 10;
+};
+LeetCodeV2.prototype.clearSpinner = function () {
+  document.getElementById(this.progressSpinnerElementId)?.remove();
 };
 LeetCodeV2.prototype.markUploaded = function () {
   let elem = document.getElementById(this.progressSpinnerElementId);
