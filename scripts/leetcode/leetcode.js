@@ -286,7 +286,10 @@ async function uploadGitWith409Retry(code, problemName, filename, commitMsg, opt
       optionals?.difficulty
     );
   } catch (err) {
-    if (err.message === '409') {
+    // 409: the cached sha is stale. 422: the file exists but no sha is cached (a fresh
+    // install, cleared storage, or a file added outside the extension). Both are fixed by
+    // reading the file's current sha and retrying once.
+    if (err.message === '409' || err.message === '422') {
       const data = await getGitHubFile(token, hook, problemName, filename).then(res => res.json());
       return upload(
         token,
@@ -495,8 +498,10 @@ function loader(leetCode) {
       leetCode.markUploadFailed();
       clearInterval(intervalId);
 
+      // Log every failure, LeetHub's own errors included, so a red mark can be explained
+      // from the page console.
+      console.error('[LeetHubv2] upload failed:', err);
       if (!(err instanceof LeetHubError)) {
-        console.error('[LeetHubv2]', err);
         return;
       }
     }
