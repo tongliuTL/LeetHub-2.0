@@ -59,6 +59,12 @@ LeetCodeV2.prototype.getCode = function () {
 LeetCodeV2.prototype.getLanguageExtension = function () {
   return languages[this.submissionData.lang.verboseName];
 };
+LeetCodeV2.prototype.getProblemNameSlug = function () {
+  const slugTitle = this.submissionData.question.titleSlug;
+  const qNum = this.submissionData.question.questionFrontendId;
+
+  return addLeadingZeros(qNum + '-' + slugTitle);
+};
 LeetCodeV2.prototype.getSuccessStateAndUpdate = function () {
   const successTag = document.querySelectorAll('[data-e2e-locator="submission-result"]');
   if (checkElem(successTag)) {
