@@ -5,7 +5,7 @@ const leetCodeSectionHeader = `# LeetCode Topics`;
 const leetCodeSectionEnd = `<!---LeetCode Topics End-->`;
 
 function appendProblemToReadme(topic, markdownFile, hook, problem) {
-  const url = `https://github.com/${hook}/tree/master/${problem}`;
+  const url = `https://github.com/${hook}/tree/HEAD/${problem}`;
   const topicHeader = `## ${topic}`;
   const topicTableHeader = `\n${topicHeader}\n|  |\n| ------- |\n`;
   const newRow = `| [${problem}](${url}) |`;
@@ -127,8 +127,9 @@ function sortTopicsInReadme(markdownFile) {
     lines = lines.slice(2);
 
     lines.sort((a, b) => {
-      let numA = parseInt(a.match(/\/(\d+)-/)[1]);
-      let numB = parseInt(b.match(/\/(\d+)-/)[1]);
+      // Rows without a number sort last instead of throwing.
+      const numA = Number(a.match(/\/(\d+)-/)?.[1] ?? Number.MAX_SAFE_INTEGER);
+      const numB = Number(b.match(/\/(\d+)-/)?.[1] ?? Number.MAX_SAFE_INTEGER);
       return numA - numB;
     });
 

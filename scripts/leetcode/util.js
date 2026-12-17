@@ -3,6 +3,8 @@ const languages = Object.freeze({
   C: '.c',
   'C++': '.cpp',
   'C#': '.cs',
+  Bash: '.sh',
+  Cangjie: '.cj',
   Dart: '.dart',
   Elixir: '.ex',
   Erlang: '.erl',

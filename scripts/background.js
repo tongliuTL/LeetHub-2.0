@@ -31,7 +31,8 @@ function handleMessage(request, sender, sendResponse) {
   } 
   else if (request && request.closeWebPage === true && request.isSuccess === false)
   {
-    alert('Something went wrong while trying to authenticate your profile!');
+    // Service workers have no alert().
+    console.error('[LeetHubv2] GitHub authorization failed');
     api.tabs.query({ active: true, lastFocusedWindow: true }, function (tabs) {
       var tab = tabs[0];
       api.tabs.remove(tab.id);

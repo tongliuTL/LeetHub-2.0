@@ -5,7 +5,7 @@ describe('appendProblemToReadme', () => {
   it('should correctly append to previous readme which has start and end tags', () => {
     const sampleText = '# LeetCode Topics\n### Extra Hard questions\nThese are notes I want for extra hard problems\n\n# About me\nThis a repo I had that I wished to do xyz with\n\n\x3C!---LeetCode Topics Start-->\n# LeetCode Topics\n\n## Hash Table\n|  |\n| ------- |\n| [0020-fake-problem](https://github.com/any/tree/master/0020-fake-problem) |\n\n\x3C!---LeetCode Topics End-->'
     const output = appendProblemToReadme('Hash Table', sampleText, 'any', '0013-roman-to-integer');
-    const expected = '# LeetCode Topics\n### Extra Hard questions\nThese are notes I want for extra hard problems\n\n# About me\nThis a repo I had that I wished to do xyz with\n\n\x3C!---LeetCode Topics Start-->\n# LeetCode Topics\n\n## Hash Table\n|  |\n| ------- |\n| [0020-fake-problem](https://github.com/any/tree/master/0020-fake-problem) |\n| [0013-roman-to-integer](https://github.com/any/tree/master/0013-roman-to-integer) |\n\n\n\n\x3C!---LeetCode Topics End-->'
+    const expected = '# LeetCode Topics\n### Extra Hard questions\nThese are notes I want for extra hard problems\n\n# About me\nThis a repo I had that I wished to do xyz with\n\n\x3C!---LeetCode Topics Start-->\n# LeetCode Topics\n\n## Hash Table\n|  |\n| ------- |\n| [0020-fake-problem](https://github.com/any/tree/master/0020-fake-problem) |\n| [0013-roman-to-integer](https://github.com/any/tree/HEAD/0013-roman-to-integer) |\n\n\n\n\x3C!---LeetCode Topics End-->'
     expect(output).toBe(expected)
   })
 
@@ -25,3 +25,28 @@ describe('appendProblemToReadme', () => {
   //   expect(output).toBe(expected)
   // })
 // })
+
+describe('sortTopicsInReadme (fork fixes)', () => {
+  const readme = topicRows =>
+    '<!---LeetCode Topics Start-->\n# LeetCode Topics\n## Database\n|  |\n| ------- |\n' +
+    topicRows.map(r => `| [${r}](https://github.com/u/r/tree/HEAD/${r}) |`).join('\n') +
+    '\n<!---LeetCode Topics End-->';
+
+  it('sorts rows by problem number', () => {
+    const out = sortTopicsInReadme(readme(['1934-confirmation-rate', '0550-game-play-analysis-iv']));
+    expect(out.indexOf('0550-game')).toBeLessThan(out.indexOf('1934-confirmation'));
+  });
+
+  it('keeps going, and puts the row last, when a row has no number', () => {
+    const out = sortTopicsInReadme(readme(['undefined-two-sum', '0001-two-sum']));
+    expect(out.indexOf('0001-two-sum')).toBeLessThan(out.indexOf('undefined-two-sum'));
+  });
+});
+
+describe('appendProblemToReadme (fork fixes)', () => {
+  it('links problems on the default branch, not master', () => {
+    const out = appendProblemToReadme('Database', '', 'u/r', '0550-game-play-analysis-iv');
+    expect(out).toContain('https://github.com/u/r/tree/HEAD/0550-game-play-analysis-iv');
+    expect(out).not.toContain('tree/master');
+  });
+});

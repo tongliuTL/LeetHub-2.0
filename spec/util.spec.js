@@ -232,6 +232,11 @@ describe('mergeStats', () => {
 });
 
 describe('languages', () => {
+  it('covers Bash and Cangjie', () => {
+    expect(languages.Bash).toBe('.sh');
+    expect(languages.Cangjie).toBe('.cj');
+  });
+
   it('maps every SQL dialect LeetCode offers to .sql', () => {
     for (const name of ['MySQL', 'MS SQL Server', 'Oracle', 'PostgreSQL']) {
       expect(languages[name]).toBe('.sql');

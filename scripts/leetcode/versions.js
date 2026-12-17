@@ -5,6 +5,7 @@ import {
   addLeadingZeros,
   formatStats,
   getDifficulty,
+  LeetHubError,
 } from './util.js';
 
 /*
@@ -292,6 +293,13 @@ LeetCodeV1.prototype.insertToAnchorElement = function (elem) {
   }
 };
 /* Creates a ✔️ tick mark before "Run Code" button signaling LeetHub has done its job */
+/* V1 polls the page for "Accepted" in getSuccessStateAndUpdate, so nothing is left to check. */
+LeetCodeV1.prototype.isAccepted = function () {
+  return true;
+};
+LeetCodeV1.prototype.clearSpinner = function () {
+  document.getElementById(this.progressSpinnerElementId)?.remove();
+};
 LeetCodeV1.prototype.markUploaded = function () {
   let elem = document.getElementById(this.progressSpinnerElementId);
   if (elem) {
@@ -324,7 +332,7 @@ LeetCodeV2.prototype.init = async function () {
   // Query for getting the solution runtime and memory stats, the code, the coding language, the question id, question title and question difficulty
   const submissionDetailsQuery = {
     query:
-      '\n    query submissionDetails($submissionId: Int!) {\n  submissionDetails(submissionId: $submissionId) {\n    runtime\n    runtimeDisplay\n    runtimePercentile\n    runtimeDistribution\n    memory\n    memoryDisplay\n    memoryPercentile\n    memoryDistribution\n    code\n    timestamp\n    statusCode\n    lang {\n      name\n      verboseName\n    }\n    question {\n      questionId\n    title\n    titleSlug\n    content\n    difficulty\n  topicTags {\n    name\n    slug\n    }\n   }\n    notes\n    topicTags {\n      tagId\n      slug\n      name\n    }\n    runtimeError\n  }\n}\n    ',
+      '\n    query submissionDetails($submissionId: Int!) {\n  submissionDetails(submissionId: $submissionId) {\n    runtime\n    runtimeDisplay\n    runtimePercentile\n    runtimeDistribution\n    memory\n    memoryDisplay\n    memoryPercentile\n    memoryDistribution\n    code\n    timestamp\n    statusCode\n    lang {\n      name\n      verboseName\n    }\n    question {\n      questionId\n    questionFrontendId\n    title\n    titleSlug\n    content\n    difficulty\n  topicTags {\n    name\n    slug\n    }\n   }\n    notes\n    topicTags {\n      tagId\n      slug\n      name\n    }\n    runtimeError\n  }\n}\n    ',
     variables: { submissionId: submissionId },
     operationName: 'submissionDetails',
   };
@@ -338,28 +346,15 @@ LeetCodeV2.prototype.init = async function () {
   };
   const submissionData = await fetch('https://leetcode.com/graphql/', submissionDetailsOptions)
     .then(res => res.json())
-    .then(res => res.data.submissionDetails)
+    .then(res => res?.data?.submissionDetails);
+  if (!submissionData?.question?.titleSlug) {
+    throw new LeetHubError('SubmissionDetailsNotFound');
+  }
     
-  // Query for getting question details mainly frontendId
-  // TODO: maybe handle a case where submissionData.question does not exist (e.g. LeetCode changes structure of response object)
-  const questionDetailsQuery = {
-    query: "\n    query questionDetail($titleSlug: String!) {\n  languageList {\n    id\n    name\n  }\n  submittableLanguageList {\n    id\n    name\n    verboseName\n  }\n  statusList {\n    id\n    name\n  }\n  questionDiscussionTopic(questionSlug: $titleSlug) {\n    id\n    commentCount\n    topLevelCommentCount\n  }\n  ugcArticleOfficialSolutionArticle(questionSlug: $titleSlug) {\n    uuid\n    chargeType\n    canSee\n    hasVideoArticle\n  }\n  question(titleSlug: $titleSlug) {\n    title\n    titleSlug\n    questionId\n    questionFrontendId\n    questionTitle\n    translatedTitle\n    content\n    translatedContent\n    categoryTitle\n    difficulty\n    stats\n    companyTagStatsV2\n    topicTags {\n      name\n      slug\n      translatedName\n    }\n    similarQuestionList {\n      difficulty\n      titleSlug\n      title\n      translatedTitle\n      isPaidOnly\n    }\n    mysqlSchemas\n    dataSchemas\n    frontendPreviews\n    likes\n    dislikes\n    isPaidOnly\n    status\n    canSeeQuestion\n    enableTestMode\n    metaData\n    enableRunCode\n    enableSubmit\n    enableDebugger\n    envInfo\n    isLiked\n    nextChallenges {\n      difficulty\n      title\n      titleSlug\n      questionFrontendId\n    }\n    libraryUrl\n    adminUrl\n    hints\n    codeSnippets {\n      code\n      lang\n      langSlug\n    }\n    exampleTestcaseList\n    hasFrontendPreview\n    featuredContests {\n      titleSlug\n      title\n    }\n  }\n}\n    ",
-    variables: { titleSlug: submissionData.question.titleSlug },
-    operationName: 'questionDetail',
-  };
-  const questionDetailsOptions = {
-    method: 'POST',
-    headers: {
-      cookie: document.cookie, // required to authorize the API request
-      'content-type': 'application/json',
-    },
-    body: JSON.stringify(questionDetailsQuery),
-  };
-  const frontendId = await fetch('https://leetcode.com/graphql/', questionDetailsOptions)
-    .then(res => res.json())
-    .then(res => res.data.question.questionFrontendId)
-    
-  submissionData.question.questionFrontendId = frontendId;
+  if (!submissionData.question.questionFrontendId) {
+    // Without the number the folder would be named "undefined-<slug>".
+    throw new LeetHubError('QuestionFrontendIdNotFound');
+  }
 
   this.submissionData = submissionData;
 };
@@ -538,6 +533,13 @@ LeetCodeV2.prototype.insertToAnchorElement = function (elem) {
     elem.className = 'runcode-wrapper__8rXm';
     target.appendChild(elem);
   }
+};
+/** Only Accepted submissions (statusCode 10) are synced. */
+LeetCodeV2.prototype.isAccepted = function () {
+  return this.submissionData?.statusCode === 10;
+};
+LeetCodeV2.prototype.clearSpinner = function () {
+  document.getElementById(this.progressSpinnerElementId)?.remove();
 };
 LeetCodeV2.prototype.markUploaded = function () {
   let elem = document.getElementById(this.progressSpinnerElementId);
