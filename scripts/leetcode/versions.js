@@ -86,7 +86,7 @@ LeetCodeV2.prototype.parseStats = function () {
 LeetCodeV2.prototype.parseQuestion = function () {
   const { question } = this.submissionData;
   const questionUrl = window.location.href.split('/submissions')[0];
-  const qTitle = `${question.questionId}. ${question.title}`;
+  const qTitle = `${question.questionFrontendId}. ${question.title}`;
   this.difficulty = getDifficulty(question.difficulty);
 
   // The README for each problem
