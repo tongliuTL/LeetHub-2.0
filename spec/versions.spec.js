@@ -11,7 +11,9 @@ describe('LeetCodeV2', () => {
   });
 
   it('names the folder and the README title with the number shown on the site', () => {
-    globalThis.window = { location: { href: 'https://leetcode.com/problems/task-scheduler-ii/submissions/1/' } };
+    globalThis.window = {
+      location: { href: 'https://leetcode.com/problems/task-scheduler-ii/submissions/1/' },
+    };
     const submissionData = {
       question: {
         questionId: '2483',

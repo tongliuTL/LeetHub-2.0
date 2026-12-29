@@ -310,7 +310,8 @@ async function findProblemFolder(problemName) {
       Accept: 'application/vnd.github.v3+json',
     },
   });
-  // An empty repository has no tree yet, so there is nothing to reuse.
+  // 409: an empty repository has no tree yet. 404 can also mean a wrong repo or token;
+  // the upload that follows then fails and shows the red mark.
   if (res.status === 404 || res.status === 409) {
     return problemName;
   }
