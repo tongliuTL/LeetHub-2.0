@@ -9,4 +9,24 @@ describe('LeetCodeV2', () => {
     expect(called.size).toBeGreaterThan(5);
     expect(missing).toEqual([]);
   });
+
+  it('names the folder and the README title with the number shown on the site', () => {
+    globalThis.window = {
+      location: { href: 'https://leetcode.com/problems/task-scheduler-ii/submissions/1/' },
+    };
+    const submissionData = {
+      question: {
+        questionId: '2483',
+        questionFrontendId: '2365',
+        title: 'Task Scheduler II',
+        titleSlug: 'task-scheduler-ii',
+        content: '',
+        difficulty: 'Medium',
+      },
+    };
+    const leetCode = Object.assign(Object.create(LeetCodeV2.prototype), { submissionData });
+    expect(leetCode.getProblemNameSlug()).toBe('2365-task-scheduler-ii');
+    expect(leetCode.parseQuestion()).toContain('>2365. Task Scheduler II<');
+    delete globalThis.window;
+  });
 });

@@ -13,6 +13,7 @@ import {
   mergeStats,
 } from './util.js';
 import { appendProblemToReadme, sortTopicsInReadme } from './readmeTopics.js';
+import { pickProblemFolder } from './problemFolder.js';
 
 /* Commit messages */
 const readmeMsg = 'Create README - LeetHub';
@@ -290,6 +291,38 @@ async function getGitHubFile(token, hook, directory, filename) {
   return res;
 }
 
+/**
+ * Returns the folder to upload to, reusing the problem's existing folder if there is one.
+ * If the folders can't be listed this throws: a failed sync can be repeated, while a guess
+ * could create a duplicate folder.
+ * @param {string} problemName - The computed folder name, e.g. `0001-two-sum`.
+ * @returns {Promise<string>}
+ */
+async function findProblemFolder(problemName) {
+  const { leethub_token, leethub_hook } = await api.storage.local.get([
+    'leethub_token',
+    'leethub_hook',
+  ]);
+  const res = await fetch(`https://api.github.com/repos/${leethub_hook}/git/trees/HEAD`, {
+    cache: 'no-cache',
+    headers: {
+      Authorization: `token ${leethub_token}`,
+      Accept: 'application/vnd.github.v3+json',
+    },
+  });
+  // 409: an empty repository has no tree yet. 404 can also mean a wrong repo or token;
+  // the upload that follows then fails and shows the red mark.
+  if (res.status === 404 || res.status === 409) {
+    return problemName;
+  }
+  if (!res.ok) {
+    throw new LeetHubError(`RepoFoldersNotListed::${res.status}`);
+  }
+  const { tree } = await res.json();
+  const folders = tree.filter(entry => entry.type === 'tree').map(entry => entry.path);
+  return pickProblemFolder(folders, problemName);
+}
+
 async function updateReadmeTopicTagsWithProblem(topicTags, problemName) {
   if (topicTags == null) {
     console.log('[LeetHubv2]', new LeetHubError('TopicTagsNotFound'));
@@ -371,7 +404,7 @@ function loader(leetCode) {
         throw new LeetHubError('ProblemStatementNotFound');
       }
 
-      const problemName = leetCode.getProblemNameSlug();
+      const problemName = await findProblemFolder(leetCode.getProblemNameSlug());
       const alreadyCompleted = await isCompleted(problemName);
       const language = leetCode.getLanguageExtension();
       if (!language) {
