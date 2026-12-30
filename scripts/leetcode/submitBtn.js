@@ -6,13 +6,27 @@ const getSubmissionPageBtns = () => {
   return document.querySelector('.flex.flex-none.gap-2:not(.justify-center):not(.justify-between)');
 };
 
+/**
+ * The hover note for the sync button. It is positioned below the button with inline styles
+ * (LeetCode's CSS doesn't ship every Tailwind class) and ignores the pointer, so it can never
+ * cover the button and swallow clicks.
+ */
 const createToolTip = () => {
   const toolTip = document.createElement('div');
   toolTip.id = 'leethub-upload-tooltip';
   toolTip.textContent =
     'Manually upload this submission to GitHub (beta).\nThis will OVERWRITE your current submission.\nPlease be mindful of your GitHub rate-limits.';
   toolTip.className =
-    'fixed bg-sd-popover text-sd-popover-foreground rounded-sd-md z-modal text-xs text-left font-normal whitespace-pre-line shadow p-3 border-sd-border border cursor-default translate-y-20 transition-opacity opacity-0 transition-delay-1000 duration-300 group-hover:opacity-100';
+    'bg-sd-popover text-sd-popover-foreground rounded-sd-md z-modal text-xs text-left font-normal whitespace-pre-line shadow p-3 border-sd-border border';
+  Object.assign(toolTip.style, {
+    position: 'absolute',
+    top: 'calc(100% + 8px)',
+    right: '0',
+    width: 'max-content',
+    pointerEvents: 'none',
+    opacity: '0',
+    transition: 'opacity 300ms',
+  });
   return toolTip;
 };
 
@@ -51,8 +65,12 @@ function addManualSubmitBtn(eventHandler) {
           'group whitespace-nowrap focus:outline-none text-label-r bg-green-s dark:bg-dark-blue-s hover:bg-green-3 dark:hover:bg-dark-blue-3 flex items-center justify-center gap-2 rounded-lg px-3.5 py-1.5 text-sm font-medium'
         );
 
+        btn.style.position = 'relative';
         btn.prepend(createGitIcon());
-        btn.appendChild(createToolTip());
+        const toolTip = createToolTip();
+        btn.appendChild(toolTip);
+        btn.addEventListener('mouseenter', () => (toolTip.style.opacity = '1'));
+        btn.addEventListener('mouseleave', () => (toolTip.style.opacity = '0'));
         btn.addEventListener('click', eventHandler);
         return btn;
       })()
