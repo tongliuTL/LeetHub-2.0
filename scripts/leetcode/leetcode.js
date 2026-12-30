@@ -523,29 +523,27 @@ async function v2SubmissionHandler(event, leetCode) {
   return true;
 }
 
-// Use MutationObserver to determine when the submit button elements are loaded
-const submitBtnObserver = new MutationObserver(function (_mutations, observer) {
-  const v2SubmitBtn = document.querySelector('[data-e2e-locator="console-submit-button"]');
-
-  if (v2SubmitBtn) {
-    observer.disconnect();
-
-    const leetCode = new LeetCodeV2();
-    // Mark the button ourselves; LeetCode may set its own onclick, which we must not overwrite
-    if (!v2SubmitBtn.dataset.leethubHooked) {
-      v2SubmitBtn.dataset.leethubHooked = 'true';
-      // Cmd/Ctrl + Enter anywhere in the editor (capture phase, upstream issue #267).
-      document.addEventListener(
-        'keydown',
-        e => {
-          if (wasSubmittedByKeyboard(e) && e.target.closest?.('.monaco-editor')) {
-            v2SubmissionHandler(e, leetCode);
-          }
-        },
-        true
-      );
-      v2SubmitBtn.addEventListener('click', e => v2SubmissionHandler(e, leetCode));
+// Cmd/Ctrl + Enter anywhere in the editor (capture phase, upstream issue #267). Registered
+// once at load, so it survives LeetCode re-rendering the editor.
+document.addEventListener(
+  'keydown',
+  e => {
+    if (wasSubmittedByKeyboard(e) && e.target.closest?.('.monaco-editor')) {
+      v2SubmissionHandler(e, new LeetCodeV2());
     }
+  },
+  true
+);
+
+// LeetCode is a single-page app: moving to another problem, or re-rendering the layout after
+// a submission, replaces the Submit button. Keep watching and hook every new button, instead
+// of disconnecting after the first one (which left later clicks unsynced).
+const submitBtnObserver = new MutationObserver(() => {
+  const v2SubmitBtn = document.querySelector('[data-e2e-locator="console-submit-button"]');
+  // Mark the button ourselves; LeetCode may set its own onclick, which we must not overwrite
+  if (v2SubmitBtn && !v2SubmitBtn.dataset.leethubHooked) {
+    v2SubmitBtn.dataset.leethubHooked = 'true';
+    v2SubmitBtn.addEventListener('click', e => v2SubmissionHandler(e, new LeetCodeV2())); // fresh state per submission
   }
 });
 
